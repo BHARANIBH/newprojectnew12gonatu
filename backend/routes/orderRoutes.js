@@ -148,6 +148,104 @@ router.put('/:orderId/status', async (req, res) => {
   }
 });
 
+// GET pending live requests (partner polls this)
+router.get('/live-requests/pending', async (req, res) => {
+  try {
+    const orders = await Order.find({ liveRequested: true })
+      .select('orderId customerName phone liveRequested')
+      .lean();
+    res.json({ success: true, orders });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+/* ── Live Chicken Cutting View ────────────────────────────────── */
+
+// Helper: find order by custom orderId OR MongoDB _id
+async function findOrder(id) {
+  return await Order.findOne({ orderId: id }) ||
+         await Order.findById(id).catch(() => null);
+}
+
+// POST  customer requests live cutting
+router.post('/:orderId/request-live', async (req, res) => {
+  try {
+    const io    = req.app.get('io');
+    const order = await findOrder(req.params.orderId);
+    if (!order) {
+      console.log('❌ request-live: order not found for id:', req.params.orderId);
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    order.liveRequested = true;
+    await order.save();
+
+    console.log(`🔴 Live requested for order ${order.orderId} by ${order.customerName}`);
+
+    if (io) {
+      io.to('partners').emit('live:requested', {
+        orderId:      order.orderId,
+        customerName: order.customerName,
+      });
+      console.log('📡 Emitted live:requested to partners room');
+    } else {
+      console.log('⚠️ io not available');
+    }
+
+    res.json({ success: true, message: 'Live request sent to partner' });
+  } catch (e) {
+    console.error('request-live error:', e);
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// POST  partner sends YouTube live URL back to customer
+router.post('/:orderId/send-live-url', async (req, res) => {
+  try {
+    const io      = req.app.get('io');
+    const { liveUrl } = req.body;
+    if (!liveUrl) return res.status(400).json({ success: false, message: 'liveUrl is required' });
+
+    const order = await findOrder(req.params.orderId);
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+
+    order.liveStreamUrl = liveUrl;
+    order.isLive        = true;
+    order.liveRequested = false;
+    await order.save();
+
+    console.log(`📡 Sending live URL to order room: order:${order.orderId}`);
+
+    if (io) {
+      io.to(`order:${order.orderId}`).emit('live:url', { liveUrl });
+    }
+    res.json({ success: true, message: 'Live URL sent to customer' });
+  } catch (e) {
+    console.error('send-live-url error:', e);
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
+// POST  partner is busy — inform customer
+router.post('/:orderId/partner-busy', async (req, res) => {
+  try {
+    const io    = req.app.get('io');
+    const order = await findOrder(req.params.orderId);
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+
+    order.liveRequested = false;
+    await order.save();
+
+    if (io) {
+      io.to(`order:${order.orderId}`).emit('live:busy', { orderId: order.orderId });
+    }
+    res.json({ success: true, message: 'Customer notified that partner is busy' });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+});
+
 // PUT update payment
 router.put('/:orderId/payment', async (req, res) => {
   try {

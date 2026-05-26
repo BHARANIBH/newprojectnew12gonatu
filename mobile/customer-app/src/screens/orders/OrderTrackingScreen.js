@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View, Text, StyleSheet, ActivityIndicator, TouchableOpacity,
-  ScrollView, Animated, Easing,
+  ScrollView, Animated, Easing, Linking, Alert, Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -80,6 +80,11 @@ export default function OrderTrackingScreen({ route, navigation }) {
   const [expanded, setExpanded] = useState(false);
   const socketRef               = useRef(null);
 
+  /* ── Live cutting state ── */
+  // 'idle' | 'waiting' | 'busy'
+  const [liveState, setLiveState] = useState('idle');
+  const [liveUrl,   setLiveUrl]   = useState('');
+
   // Animate each step row in on mount
   const stepAnims = useRef(STATUS_STEPS.map(() => new Animated.Value(0))).current;
 
@@ -88,18 +93,58 @@ export default function OrderTrackingScreen({ route, navigation }) {
     joinOrderRoom(orderId);
     const socket = getSocket();
     socketRef.current = socket;
+
     socket.on('order:status', (data) => {
-      // Server may send custom "DESI..." orderId OR MongoDB _id — accept both.
-      // Field name may be `orderStatus` or `status` — accept both.
       const newStatus = data.orderStatus || data.status;
       const oid = data.orderId;
-      // Match on custom orderId string (what client joined with)
       if (oid === orderId || data.orderId === orderId) {
         if (newStatus) setOrder(prev => prev ? { ...prev, orderStatus: newStatus } : prev);
       }
     });
-    return () => { leaveOrderRoom(orderId); socket.off('order:status'); };
+
+    /* ── Live events ── */
+    socket.on('live:url', (data) => {
+      const url = data.liveUrl;
+      setLiveUrl(url);
+      setLiveState('idle');
+      // Open YouTube directly in YouTube app / browser
+      Alert.alert(
+        '🔴 Partner is Live!',
+        'Your chicken is being cut live. Tap Watch to open the stream.',
+        [
+          { text: 'Watch Now', onPress: () => Linking.openURL(url) },
+          { text: 'Later',     style: 'cancel' },
+        ]
+      );
+    });
+
+    socket.on('live:busy', () => {
+      setLiveState('busy');
+      // Auto-reset after 8 seconds
+      setTimeout(() => setLiveState('idle'), 8000);
+    });
+
+    return () => {
+      leaveOrderRoom(orderId);
+      socket.off('order:status');
+      socket.off('live:url');
+      socket.off('live:busy');
+    };
   }, [orderId]);
+
+  /* ── Request live from server ── */
+  const requestLive = async () => {
+    try {
+      setLiveState('waiting');
+      console.log('🔴 Requesting live for orderId:', orderId);
+      await orderAPI.requestLive(orderId);
+      console.log('✅ Live request sent successfully');
+    } catch (e) {
+      setLiveState('idle');
+      console.error('❌ requestLive failed:', e?.message || e);
+      Alert.alert('Error', `Could not send request: ${e?.message || 'Check backend is running'}`);
+    }
+  };
 
   // Staggered step entrance animation
   useEffect(() => {
@@ -254,6 +299,77 @@ export default function OrderTrackingScreen({ route, navigation }) {
             );
           })}
         </View>
+
+        {/* ── Live Chicken Cutting Card ── */}
+        {!isDelivered && status !== 'cancelled' && (
+          <View style={styles.liveCard}>
+            {/* Header row */}
+            <View style={styles.liveCardHeader}>
+              <View style={styles.liveCardIconWrap}>
+                <Text style={{ fontSize: 24 }}>🎥</Text>
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={styles.liveCardTitle}>Watch Live Cutting</Text>
+                <Text style={styles.liveCardSub}>
+                  {liveState === 'waiting'
+                    ? 'Waiting for partner to go live…'
+                    : liveState === 'busy'
+                    ? 'Partner is busy right now'
+                    : 'Request to watch your chicken being cut fresh!'}
+                </Text>
+              </View>
+              {liveState === 'idle' && liveUrl === '' && (
+                <View style={styles.livePulse}>
+                  <View style={styles.livePulseDot} />
+                  <Text style={styles.livePulseText}>LIVE</Text>
+                </View>
+              )}
+            </View>
+
+            {/* Waiting state */}
+            {liveState === 'waiting' && (
+              <View style={styles.liveWaiting}>
+                <ActivityIndicator size="small" color="#e74c3c" />
+                <Text style={styles.liveWaitingText}>
+                  Notifying partner… they will go live on YouTube shortly
+                </Text>
+              </View>
+            )}
+
+            {/* Busy state */}
+            {liveState === 'busy' && (
+              <View style={styles.liveBusyBanner}>
+                <Text style={styles.liveBusyText}>
+                  🙏 Partner is busy with multiple orders. We'll notify you when they're ready!
+                </Text>
+              </View>
+            )}
+
+            {/* If URL received, show watch again button */}
+            {liveUrl !== '' && liveState === 'idle' && (
+              <TouchableOpacity
+                style={styles.liveWatchAgainBtn}
+                onPress={() => Linking.openURL(liveUrl)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="logo-youtube" size={18} color="#fff" />
+                <Text style={styles.liveWatchAgainText}>  Watch Again on YouTube</Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Request button */}
+            {liveState === 'idle' && liveUrl === '' && (
+              <TouchableOpacity
+                style={styles.liveRequestBtn}
+                onPress={requestLive}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="videocam-outline" size={18} color="#fff" />
+                <Text style={styles.liveRequestBtnText}>  🔴 Request Live View</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
         {/* ── Delivery info ── */}
         <View style={styles.infoCard}>
@@ -460,4 +576,22 @@ const styles = StyleSheet.create({
   homeBtnText:  { fontSize: 14, fontWeight: '800', color: '#fff' },
   homeBtn2:     { backgroundColor: '#fff', borderRadius: 14, paddingVertical: 16, alignItems: 'center', borderWidth: 1.5, borderColor: '#e0e0e0', marginBottom: 8 },
   homeBtnText2: { fontSize: 15, fontWeight: '800', color: '#555' },
+
+  /* ── Live Chicken Cutting Card ── */
+  liveCard:         { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 12, shadowColor: '#e74c3c', shadowOpacity: 0.12, shadowRadius: 10, elevation: 4, borderWidth: 1.5, borderColor: '#fde8e8' },
+  liveCardHeader:   { flexDirection: 'row', alignItems: 'center', marginBottom: 12 },
+  liveCardIconWrap: { width: 48, height: 48, borderRadius: 14, backgroundColor: '#fff5f5', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  liveCardTitle:    { fontSize: 15, fontWeight: '900', color: '#1a1a1a', marginBottom: 3 },
+  liveCardSub:      { fontSize: 12, color: '#777', lineHeight: 17 },
+  livePulse:        { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e74c3c', borderRadius: 20, paddingHorizontal: 8, paddingVertical: 4, gap: 4 },
+  livePulseDot:     { width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' },
+  livePulseText:    { fontSize: 10, fontWeight: '900', color: '#fff', letterSpacing: 0.5 },
+  liveRequestBtn:   { backgroundColor: '#e74c3c', borderRadius: 14, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  liveRequestBtnText: { color: '#fff', fontSize: 14, fontWeight: '900' },
+  liveWaiting:      { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff5f5', borderRadius: 12, padding: 12, marginBottom: 4 },
+  liveWaitingText:  { flex: 1, fontSize: 12, color: '#e74c3c', fontWeight: '600', lineHeight: 18 },
+  liveBusyBanner:   { backgroundColor: '#fff9e6', borderRadius: 12, padding: 12, borderLeftWidth: 4, borderLeftColor: '#f59e0b', marginBottom: 4 },
+  liveBusyText:     { fontSize: 12, color: '#92400e', fontWeight: '600', lineHeight: 18 },
+  liveWatchAgainBtn:{ backgroundColor: '#e74c3c', borderRadius: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  liveWatchAgainText: { color: '#fff', fontSize: 14, fontWeight: '800' },
 });

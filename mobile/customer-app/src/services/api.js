@@ -52,6 +52,8 @@ export const orderAPI = {
   create:      data  => api.post('/orders', data),
   getMyOrders: phone => api.get(`/orders/my/${phone}`),
   getById:     id    => api.get(`/orders/${id}`),
+  /* Live cutting */
+  requestLive: id    => api.post(`/orders/${id}/request-live`),
 };
 
 export const addressAPI = {

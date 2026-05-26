@@ -114,8 +114,8 @@ export default function WelcomeScreen({ navigation }) {
       ]),
     ]).start();
 
-    // Auto navigate after 7s
-    const timer = setTimeout(handleContinue, 7000);
+    // Auto navigate after 3s
+    const timer = setTimeout(handleContinue, 3000);
     return () => {
       clearTimeout(timer);
       StatusBar.setHidden(false);

@@ -43,9 +43,31 @@
     .nav a{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:#999;font-size:.65rem;font-weight:600}
     .nav a.active{color:#2d6a2d}
     .nav a i{font-size:1.2rem}
+
+    /* ── Live Modal ── */
+    .live-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;align-items:flex-end;justify-content:center}
+    .live-overlay.show{display:flex}
+    .live-sheet{background:#fff;border-radius:24px 24px 0 0;padding:24px 20px 36px;width:100%;max-width:600px;animation:slideUp .3s ease}
+    @keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+    .live-tag{display:inline-flex;align-items:center;gap:6px;background:#fee2e2;color:#e74c3c;font-size:.72rem;font-weight:800;padding:5px 12px;border-radius:20px;letter-spacing:.5px;margin-bottom:14px}
+    .live-tag-dot{width:8px;height:8px;border-radius:50%;background:#e74c3c;animation:blink 1s infinite}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+    .live-title{font-size:1.05rem;font-weight:800;color:#1a1a1a;margin-bottom:4px}
+    .live-sub{font-size:.83rem;color:#555;margin-bottom:16px;line-height:1.5}
+    .live-steps{background:#f8f8f8;border-radius:12px;padding:12px 14px;margin-bottom:16px;font-size:.78rem;color:#444;line-height:1.9}
+    .live-label{font-size:.82rem;font-weight:700;color:#333;margin-bottom:6px}
+    .live-input{width:100%;border:1.5px solid #e0e0e0;border-radius:12px;padding:12px 14px;font-size:.85rem;color:#1a1a1a;outline:none;margin-bottom:14px;background:#fafafa}
+    .live-input:focus{border-color:#e74c3c}
+    .btn-send{width:100%;background:#e74c3c;color:#fff;border:none;border-radius:14px;padding:15px;font-size:.95rem;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px}
+    .btn-busy{width:100%;background:#fff9e6;color:#f59e0b;border:2px solid #f59e0b;border-radius:14px;padding:13px;font-size:.88rem;font-weight:800;cursor:pointer}
+    .btn-close{position:absolute;top:18px;right:18px;background:none;border:none;font-size:1.3rem;color:#999;cursor:pointer}
+    .socket-status{position:fixed;top:10px;right:12px;font-size:.65rem;font-weight:700;padding:3px 9px;border-radius:20px;z-index:300;background:#fee2e2;color:#e74c3c}
+    .socket-status.connected{background:#e8f5e9;color:#2d6a2d}
   </style>
 </head>
 <body>
+<div class="socket-status" id="socketStatus">● Connecting…</div>
+
 <div class="header">
   <div class="header-inner">
     <button class="back-btn" onclick="history.back()"><i class="fas fa-arrow-left"></i></button>
@@ -63,6 +85,32 @@
     <div class="chip" onclick="filterOrders('delivered',this)">Delivered</div>
   </div>
   <div id="ordersContainer"><div class="empty"><i class="fas fa-spinner fa-spin"></i>Loading...</div></div>
+</div>
+
+<!-- ── Live Request Modal ── -->
+<div class="live-overlay" id="liveOverlay">
+  <div class="live-sheet" style="position:relative">
+    <button class="btn-close" onclick="closeLiveModal()">✕</button>
+    <div class="live-tag"><span class="live-tag-dot"></span>LIVE REQUEST</div>
+    <div class="live-title">🎥 Customer wants to watch live!</div>
+    <div class="live-sub" id="liveSub">A customer wants to see their chicken being cut fresh.</div>
+    <div class="live-steps">
+      <strong>How to go live:</strong><br>
+      1. Open YouTube app on your phone<br>
+      2. Tap ➕ → Go Live<br>
+      3. Set title e.g. "Fresh Chicken Cutting"<br>
+      4. Start stream → copy the URL<br>
+      5. Paste URL below and tap Send
+    </div>
+    <div class="live-label">Paste YouTube Live URL:</div>
+    <input class="live-input" id="liveUrlInput" type="url" placeholder="https://youtube.com/live/..." />
+    <button class="btn-send" onclick="sendLiveUrl()">
+      ▶ Send to Customer
+    </button>
+    <button class="btn-busy" onclick="partnerBusy()">
+      ⏱ I'm Busy — Notify Customer
+    </button>
+  </div>
 </div>
 
 <div class="nav">
@@ -120,6 +168,77 @@
   }
 
   loadOrders();
+
+  /* ── Live Request Polling ── */
+  let currentLiveOrderId = null;
+  let shownLiveOrderIds  = new Set(); // avoid showing same request twice
+  const statusEl = document.getElementById('socketStatus');
+  statusEl.textContent = '● Watching';
+  statusEl.classList.add('connected');
+
+  async function checkLiveRequests() {
+    try {
+      const res  = await fetch('/api/orders/live-requests/pending', { headers });
+      const data = await res.json();
+      if (!data.success) return;
+
+      const pending = data.orders || [];
+      pending.forEach(order => {
+        if (!shownLiveOrderIds.has(order.orderId)) {
+          shownLiveOrderIds.add(order.orderId);
+          showLiveModal(order);
+        }
+      });
+    } catch (e) {
+      console.error('Live poll error:', e);
+    }
+  }
+
+  function showLiveModal(order) {
+    currentLiveOrderId = order.orderId;
+    document.getElementById('liveSub').innerHTML =
+      `<strong>${order.customerName || 'A customer'}</strong> wants to watch their chicken being cut live.<br>
+       Order: <strong>#${String(order.orderId).slice(-7).toUpperCase()}</strong>`;
+    document.getElementById('liveUrlInput').value = '';
+    document.getElementById('liveOverlay').classList.add('show');
+  }
+
+  // Poll every 3 seconds
+  checkLiveRequests();
+  setInterval(checkLiveRequests, 3000);
+
+  function closeLiveModal() {
+    document.getElementById('liveOverlay').classList.remove('show');
+    // Allow re-showing if customer requests again
+    shownLiveOrderIds.delete(currentLiveOrderId);
+  }
+
+  async function sendLiveUrl() {
+    const url = document.getElementById('liveUrlInput').value.trim();
+    if (!url || !url.startsWith('http')) {
+      alert('Please paste a valid YouTube Live URL');
+      return;
+    }
+    try {
+      await fetch(`/api/orders/${currentLiveOrderId}/send-live-url`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ liveUrl: url }),
+      });
+      closeLiveModal();
+      alert('✅ YouTube Live URL sent to customer!');
+    } catch { alert('Failed to send. Try again.'); }
+  }
+
+  async function partnerBusy() {
+    try {
+      await fetch(`/api/orders/${currentLiveOrderId}/partner-busy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      });
+      closeLiveModal();
+    } catch {}
+  }
 </script>
 </body>
 </html>

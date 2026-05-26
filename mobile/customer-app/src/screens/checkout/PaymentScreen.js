@@ -14,9 +14,37 @@ import { orderAPI }   from '../../services/api';
 
 /* ── Payment method data ─────────────────────────────────────── */
 const UPI_METHODS = [
-  { id: 'gpay',    label: 'Google Pay',  uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f2/Google_Pay_Logo.svg/512px-Google_Pay_Logo.svg.png',    fallback: '💚' },
-  { id: 'phonepe', label: 'PhonePe',     uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/PhonePe_Logo.png/480px-PhonePe_Logo.png',              fallback: '💜' },
-  { id: 'paytm',   label: 'Paytm',       uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/24/Paytm_Logo_%28standalone%29.svg/512px-Paytm_Logo_%28standalone%29.svg.png', fallback: '💙' },
+  {
+    id: 'gpay',
+    label: 'Google Pay',
+    uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/f2/Google_Pay_Logo.svg/512px-Google_Pay_Logo.svg.png',
+    fallbackBg: '#fff',
+    fallbackText: 'G Pay',
+    fallbackColor: '#1a73e8',
+  },
+  {
+    id: 'phonepe',
+    label: 'PhonePe',
+    uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/PhonePe_Logo.png/480px-PhonePe_Logo.png',
+    fallbackBg: '#5f259f',
+    fallbackText: 'Pe',
+    fallbackColor: '#fff',
+  },
+  {
+    id: 'paytm',
+    label: 'Paytm',
+    uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/42/Paytm_logo.png/280px-Paytm_logo.png',
+    fallbackBg: '#002970',
+    fallbackText: 'Paytm',
+    fallbackColor: '#fff',
+  },
+];
+
+const CARD_LOGOS = [
+  { name: 'Mastercard',       uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2a/Mastercard-logo.svg/300px-Mastercard-logo.svg.png' },
+  { name: 'Visa',             uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/Visa_Inc._logo.svg/300px-Visa_Inc._logo.svg.png' },
+  { name: 'American Express', uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fa/American_Express_logo_%282018%29.svg/300px-American_Express_logo_%282018%29.svg.png' },
+  { name: 'Rupay',            uri: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/d1/RuPay.svg/300px-RuPay.svg.png' },
 ];
 
 export default function PaymentScreen({ navigation, route }) {
@@ -165,6 +193,15 @@ export default function PaymentScreen({ navigation, route }) {
 
         {/* ── CREDIT & DEBIT CARDS ── */}
         <SectionDivider label="Credit & Debit Cards" />
+
+        {/* Card brand logos row */}
+        <View style={styles.cardLogosRow}>
+          {CARD_LOGOS.map((c, i) => (
+            <View key={i} style={styles.cardLogoBox}>
+              <Image source={{ uri: c.uri }} style={styles.cardLogoImg} resizeMode="contain" />
+            </View>
+          ))}
+        </View>
 
         <TouchableOpacity
           style={[styles.methodRow, selected === 'card' && styles.methodRowSelected]}
@@ -317,8 +354,10 @@ function UPIIcon({ method }) {
   const [errored, setErrored] = useState(false);
   if (errored) {
     return (
-      <View style={styles.upiIconWrap}>
-        <Text style={{ fontSize: 20 }}>{method.fallback}</Text>
+      <View style={[styles.upiIconWrap, { backgroundColor: method.fallbackBg }]}>
+        <Text style={{ fontSize: 13, fontWeight: '900', color: method.fallbackColor }}>
+          {method.fallbackText}
+        </Text>
       </View>
     );
   }
@@ -380,6 +419,19 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   upiIconImg: { width: 32, height: 32 },
+
+  /* Card brand logos */
+  cardLogosRow: {
+    flexDirection: 'row', gap: 8,
+    paddingHorizontal: 16, paddingVertical: 12,
+    backgroundColor: '#fff', marginBottom: 1,
+  },
+  cardLogoBox: {
+    flex: 1, height: 36, backgroundColor: '#f5f5f5',
+    borderRadius: 8, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 4, borderWidth: 1, borderColor: '#eee',
+  },
+  cardLogoImg: { width: '100%', height: 24 },
 
   /* Add card icon */
   addIcon: {

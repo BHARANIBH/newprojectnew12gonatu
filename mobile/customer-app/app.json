@@ -19,13 +19,25 @@
       "package": "com.gonaatu.customer",
       "permissions": [
         "NOTIFICATIONS",
-        "VIBRATE"
-      ]
+        "VIBRATE",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ],
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyBuU_wrOTRDakq6oBPSj18thl15_dDkMak"
+        }
+      }
     },
     "plugins": [
       "expo-notifications",
       "expo-font"
     ],
-    "scheme": "gonaatu"
+    "scheme": "gonaatu",
+    "extra": {
+      "eas": {
+        "projectId": "ec31dc0c-bdc1-4510-80ea-6af67d818917"
+      }
+    }
   }
 }

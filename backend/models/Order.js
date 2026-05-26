@@ -80,6 +80,12 @@ const orderSchema = new mongoose.Schema({
   },
   razorpayOrderId:   { type: String, default: '' },
   razorpayPaymentId: { type: String, default: '' },
+
+  /* ── Live Chicken Cutting View ─────────────────────────────── */
+  liveRequested:  { type: Boolean, default: false },
+  isLive:         { type: Boolean, default: false },
+  liveStreamUrl:  { type: String,  default: '' },
+
   createdAt: {
     type: Date,
     default: Date.now,

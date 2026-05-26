@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, memo, useMemo } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View, Text, FlatList, TouchableOpacity, StyleSheet,
   ActivityIndicator, RefreshControl, TextInput, ScrollView, Image, Alert,
@@ -12,12 +13,83 @@ import { useAuth } from '../../context/AuthContext';
 import { useAddress } from '../../context/AddressContext';
 
 // Fallback products (same as original web app) shown if API fails
+// Verified working raw chicken images (BigBasket Fresho CDN + GoNaatu Wix CDN)
+const IMG_CURRY_CUT  = 'https://www.bbassets.com/media/uploads/p/l/40048898_5-fresho-chicken-curry-cut-without-skin-antibiotic-residue-free.jpg';
+const IMG_WHOLE_CHKN = 'https://static.wixstatic.com/media/8bcb0b_8a7a98ece34a495b82faeef4105c11b5~mv2.png/v1/fit/w_500,h_500,q_90/file.png';
+const IMG_EGGS       = 'https://images.unsplash.com/photo-1582722872445-44dc5f7e3c8f?w=500&q=80';
+const IMG_PROTEIN    = 'https://images.unsplash.com/photo-1547592180-85f173990554?w=500&q=80';
+const IMG_PROTEIN2   = 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=500&q=80';
+
 const FALLBACK_PRODUCTS = [
-  { id: 1, name: 'Chicken Curry Cut - Small Pieces', weight: '500 g | 12-18 Pieces | Serves 4', price: 169, originalPrice: 201, discount: 16, image: 'https://static.wixstatic.com/media/8bcb0b_8a7a98ece34a495b82faeef4105c11b5~mv2.png/v1/fit/w_500,h_500,q_90/file.png', category: 'chicken', delivery: 'Delivery in 30 mins', isHit: true },
-  { id: 2, name: 'Loaded Chicken Wings', weight: '200 g | 8 Pieces', price: 169, originalPrice: 199, discount: 15, image: 'https://thenightowlchef.com/wp-content/uploads/2025/02/how-to-cut-chicken-wings-featured.jpg', category: 'chicken', delivery: 'Delivery in 30 mins', isHit: true },
-  { id: 3, name: 'Whole Pure Desi Chicken', weight: '1 kg | Whole | Serves 4-5', price: 350, originalPrice: 400, discount: 13, image: 'https://m.media-amazon.com/images/I/61qQtYB0KRL._AC_UF894,1000_QL80_.jpg', category: 'chicken', delivery: 'Delivery in 35 mins', isHit: false },
-  { id: 4, name: 'Pure Desi Chicken Boneless', weight: '1 kg | Boneless Cubes | Serves 3-4', price: 380, originalPrice: 450, discount: 16, image: 'https://www.bbassets.com/media/uploads/p/l/40048898_5-fresho-chicken-curry-cut-without-skin-antibiotic-residue-free.jpg', category: 'chicken', delivery: 'Delivery in 30 mins', isHit: false },
-  { id: 13, name: 'Chicken Curry Cut (Raw)', weight: '1 kg | Full Curry Cut', price: 370, originalPrice: 430, discount: 14, image: 'https://static.wixstatic.com/media/8bcb0b_8a7a98ece34a495b82faeef4105c11b5~mv2.png/v1/fit/w_500,h_500,q_90/file.png', category: 'chicken', delivery: 'Delivery in 25 mins', isHit: true },
+  // ── Chicken (4 only) ──
+  {
+    id: 1,  name: 'Chicken Curry Cut - Small Pieces',
+    subTitle: 'Juicy bone-in chicken for delectable curries',
+    weight: '500 g | 12-18 Pieces | Serves 4',
+    price: 183, originalPrice: 218, discount: 16,
+    image: IMG_CURRY_CUT,
+    category: 'chicken', delivery: 'Delivery in 30 mins', isHit: true,
+  },
+  {
+    id: 2,  name: 'Chicken Bites - Boneless',
+    subTitle: 'Fresh, Antibiotic Residue Free boneless bites',
+    weight: '250 g | 20-25 Pieces | Serves 2-3',
+    price: 199, originalPrice: 239, discount: 17,
+    image: IMG_WHOLE_CHKN,
+    category: 'chicken', delivery: 'Delivery in 30 mins', isHit: false,
+  },
+  {
+    id: 3,  name: 'Premium Chicken Leg Curry Cut',
+    subTitle: 'A perfect mix of thighs & two drumsticks',
+    weight: '6 Pieces | Serves 2-3',
+    price: 269, originalPrice: 310, discount: 13,
+    image: IMG_CURRY_CUT,
+    category: 'chicken', delivery: 'Delivery in 30 mins', isHit: true,
+  },
+  {
+    id: 13, name: 'Chicken Curry Cut - Large Pack',
+    subTitle: 'Full 1 kg of fresh bone-in curry cut pieces',
+    weight: '1 kg | Full Curry Cut | Serves 6-8',
+    price: 355, originalPrice: 402, discount: 12,
+    image: IMG_WHOLE_CHKN,
+    category: 'chicken', delivery: 'Delivery in 25 mins', isHit: true,
+  },
+
+  // ── Eggs (2 only) ──
+  {
+    id: 5,  name: 'Desi Country Eggs - 6 Pack',
+    subTitle: 'Free-range eggs with deep golden yolk',
+    weight: '6 Eggs | Free Range | Rich in Omega-3',
+    price: 90, originalPrice: 108, discount: 17,
+    image: IMG_EGGS,
+    category: 'eggs', delivery: 'Delivery in 30 mins', isHit: true,
+  },
+  {
+    id: 6,  name: 'Desi Country Eggs - Dozen',
+    subTitle: 'Best value pack of premium free-range eggs',
+    weight: '12 Eggs | Free Range | Best Value',
+    price: 168, originalPrice: 200, discount: 16,
+    image: IMG_EGGS,
+    category: 'eggs', delivery: 'Delivery in 30 mins', isHit: false,
+  },
+
+  // ── Protein Intake (2 only) ──
+  {
+    id: 7,  name: '100g Protein Power Combo',
+    subTitle: '100g Chicken Breast + 3 Eggs + Sprouts',
+    weight: '100g Breast + 3 Eggs + Sprouts | 41g Protein',
+    price: 149, originalPrice: 199, discount: 25,
+    image: IMG_PROTEIN,
+    category: 'protein', delivery: 'Delivery in 30 mins', isHit: true, isProtein: true,
+  },
+  {
+    id: 8,  name: 'Morning Protein Pack',
+    subTitle: '100g Breast + 4 Eggs + Fresh Greens',
+    weight: '100g Breast + 4 Eggs + Greens | 47g Protein',
+    price: 169, originalPrice: 220, discount: 23,
+    image: IMG_PROTEIN2,
+    category: 'protein', delivery: 'Delivery in 30 mins', isHit: false, isProtein: true,
+  },
 ];
 
 /* ── Flash Sale Banner (stable component — not inside HomeScreen to avoid re-renders) ── */
@@ -204,19 +276,19 @@ const benefitStyles = StyleSheet.create({
 const CATEGORIES = [
   { key: 'All',     icon: '🐔', label: 'All' },
   { key: 'chicken', icon: '🍗', label: 'Chicken' },
-  { key: 'boneless',icon: '🥩', label: 'Boneless' },
-  { key: 'spreads', icon: '🫙', label: 'Spreads' },
   { key: 'eggs',    icon: '🥚', label: 'Eggs' },
+  { key: 'protein', icon: '💪', label: 'Protein Intake' },
 ];
 
 /* ── Memoized ProductCard — never re-renders unless its own props change ── */
-const ProductCard = memo(({ item, qty, onAdd, onIncrease, onDecrease }) => (
-  <View style={styles.card}>
+const ProductCard = memo(({ item, qty, onAdd, onIncrease, onDecrease, onPress }) => (
+  <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={item.isProtein ? 0.85 : 1}>
     <View style={styles.imageWrap}>
       <Image
-        source={{ uri: item.image }}
+        source={{ uri: item.image || IMG_CURRY_CUT }}
         style={styles.productImage}
         resizeMode="cover"
+        defaultSource={{ uri: IMG_CURRY_CUT }}
       />
       {item.isHit && (
         <View style={styles.hitBadge}><Text style={styles.hitBadgeText}>⭐ Best Seller</Text></View>
@@ -224,6 +296,8 @@ const ProductCard = memo(({ item, qty, onAdd, onIncrease, onDecrease }) => (
     </View>
     <View style={styles.productInfo}>
       <Text style={styles.productTitle} numberOfLines={2}>{item.name}</Text>
+      {item.subTitle && <Text style={styles.subTitle} numberOfLines={1}>{item.subTitle}</Text>}
+      {item.isProtein && <Text style={styles.proteinTag}>🥗 High Protein · Low Fat</Text>}
       <Text style={styles.productMeta} numberOfLines={1}>{item.weight || item.unit || ''}</Text>
       <Text style={styles.deliveryTime}>
         <Ionicons name="time-outline" size={10} color="#2d6a2d" /> {item.delivery || 'Delivery in 30 mins'}
@@ -237,7 +311,7 @@ const ProductCard = memo(({ item, qty, onAdd, onIncrease, onDecrease }) => (
       </View>
       {qty === 0 ? (
         <TouchableOpacity style={styles.addBtn} onPress={onAdd} activeOpacity={0.8}>
-          <Text style={styles.addBtnText}>Add +</Text>
+          <Text style={styles.addBtnText}>{item.isProtein ? 'Order Now' : 'Add +'}</Text>
         </TouchableOpacity>
       ) : (
         <View style={styles.qtyControls}>
@@ -251,17 +325,18 @@ const ProductCard = memo(({ item, qty, onAdd, onIncrease, onDecrease }) => (
         </View>
       )}
     </View>
-  </View>
+  </TouchableOpacity>
 ));
 
 /* ── Memoized SliderCard ─────────────────────────────────────── */
-const SliderCard = memo(({ item, qty, onAdd, onIncrease, onDecrease }) => (
-  <View style={styles.sliderCard}>
+const SliderCard = memo(({ item, qty, onAdd, onIncrease, onDecrease, onPress }) => (
+  <TouchableOpacity style={styles.sliderCard} onPress={onPress} activeOpacity={0.9}>
     <Image source={{ uri: item.image }} style={styles.sliderImage} resizeMode="cover" />
     <View style={styles.sliderDiscountBadge}>
       <Text style={styles.sliderDiscountText}>{item.discount}% off</Text>
     </View>
     <Text style={styles.sliderName} numberOfLines={2}>{item.name}</Text>
+    <Text style={styles.sliderWeight} numberOfLines={1}>{(item.weight || '').split('|')[0].trim()}</Text>
     <View style={styles.sliderPriceRow}>
       <Text style={styles.sliderPrice}>₹{item.price}</Text>
       {item.originalPrice ? <Text style={styles.sliderOriginal}>₹{item.originalPrice}</Text> : null}
@@ -281,13 +356,13 @@ const SliderCard = memo(({ item, qty, onAdd, onIncrease, onDecrease }) => (
         </TouchableOpacity>
       </View>
     )}
-  </View>
+  </TouchableOpacity>
 ));
 
 /* ── Stable footer — defined once at module level, never recreated ── */
 const LIST_FOOTER = <BenefitsSection />;
 
-export default function HomeScreen({ navigation }) {
+export default function HomeScreen({ navigation, route }) {
   const { user }                                  = useAuth();
   const { addItem, itemCount, items, updateQty }  = useCart();
   const { selectedAddress, setSelectedAddress }   = useAddress();
@@ -297,6 +372,19 @@ export default function HomeScreen({ navigation }) {
   const [refreshing, setRefreshing]               = useState(false);
   const [search, setSearch]                       = useState('');
   const [category, setCategory]                   = useState('All');
+
+  // ── Read filterCategory param sent from Categories tab ──
+  // useFocusEffect fires every time this tab comes into view
+  useFocusEffect(
+    useCallback(() => {
+      const incoming = route?.params?.filterCategory;
+      if (incoming) {
+        setCategory(incoming);
+        setSearch('');
+        navigation.setParams({ filterCategory: null });
+      }
+    }, [route?.params?.filterCategory])
+  );
 
 
   const fetchProducts = useCallback(async () => {
@@ -361,12 +449,20 @@ export default function HomeScreen({ navigation }) {
         onAdd={() => requireLogin(() => addItem({ ...item, id }))}
         onIncrease={() => updateQty(id, qty + 1)}
         onDecrease={() => updateQty(id, qty - 1)}
+        onPress={() => {
+          if (item.isProtein) navigation.navigate('ProteinDetail', { item });
+          else navigation.navigate('ProductDetail', { item });
+        }}
       />
     );
-  }, [getQty, requireLogin, addItem, updateQty]);
+  }, [getQty, requireLogin, addItem, updateQty, navigation]);
 
-  // ── Best sellers ──
-  const bestSellers = useMemo(() => products.filter(p => p.isHit), [products]);
+  // ── Best sellers — filtered by selected category ──
+  const bestSellers = useMemo(() => {
+    const hits = products.filter(p => p.isHit);
+    if (category === 'All') return hits;
+    return hits.filter(p => (p.category || '').toLowerCase() === category);
+  }, [products, category]);
 
   const renderSlider = useCallback(({ item, index }) => {
     const id  = item._id || item.id || `s_${index}`;
@@ -378,9 +474,21 @@ export default function HomeScreen({ navigation }) {
         onAdd={() => requireLogin(() => addItem({ ...item, id }))}
         onIncrease={() => updateQty(id, qty + 1)}
         onDecrease={() => updateQty(id, qty - 1)}
+        onPress={() => {
+          if (item.isProtein) navigation.navigate('ProteinDetail', { item });
+          else navigation.navigate('ProductDetail', { item });
+        }}
       />
     );
-  }, [getQty, requireLogin, addItem, updateQty]);
+  }, [getQty, requireLogin, addItem, updateQty, navigation]);
+
+  const categoryLabel = useMemo(() => {
+    if (category === 'All')     return 'All Products';
+    if (category === 'chicken') return '🍗 Chicken';
+    if (category === 'eggs')    return '🥚 Eggs';
+    if (category === 'protein') return '💪 Protein Intake';
+    return category;
+  }, [category]);
 
   const ListHeader = useCallback(() => (
     <>
@@ -397,9 +505,9 @@ export default function HomeScreen({ navigation }) {
           />
         </View>
       )}
-      <Text style={styles.sectionTitle}>All Products</Text>
+      <Text style={styles.sectionTitle}>{categoryLabel}</Text>
     </>
-  ), [bestSellers, renderSlider]);
+  ), [bestSellers, renderSlider, categoryLabel]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
@@ -572,7 +680,8 @@ const styles = StyleSheet.create({
   sliderImage:      { width: '100%', height: 100, borderRadius: 10, backgroundColor: '#f0f0f0', marginBottom: 6 },
   sliderDiscountBadge: { position: 'absolute', top: 14, left: 14, backgroundColor: '#e74c3c', paddingHorizontal: 5, paddingVertical: 2, borderRadius: 6 },
   sliderDiscountText:  { fontSize: 9, color: '#fff', fontWeight: '700' },
-  sliderName:       { fontSize: 11, fontWeight: '700', color: '#1a1a1a', marginBottom: 4, minHeight: 28 },
+  sliderName:       { fontSize: 11, fontWeight: '700', color: '#1a1a1a', marginBottom: 2, minHeight: 28 },
+  sliderWeight:     { fontSize: 10, color: '#888', fontWeight: '500', marginBottom: 4 },
   sliderPriceRow:   { flexDirection: 'row', alignItems: 'baseline', gap: 4, marginBottom: 6 },
   sliderPrice:      { fontSize: 13, fontWeight: '800', color: COLORS.primary },
   sliderOriginal:   { fontSize: 10, color: '#999', textDecorationLine: 'line-through' },
@@ -595,6 +704,10 @@ const styles = StyleSheet.create({
   productImage:     { width: 90, height: 90, borderRadius: 12, backgroundColor: '#f0f0f0' },
   hitBadge:         { position: 'absolute', bottom: 4, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.55)', borderBottomLeftRadius: 10, borderBottomRightRadius: 10, alignItems: 'center', paddingVertical: 2 },
   hitBadgeText:     { fontSize: 8, color: '#fff', fontWeight: '700' },
+  proteinBadge:     { position: 'absolute', top: 4, right: 4, backgroundColor: '#7c3aed', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
+  proteinBadgeText: { fontSize: 8, color: '#fff', fontWeight: '800' },
+  proteinTag:       { fontSize: 10, color: '#7c3aed', fontWeight: '700', marginBottom: 4 },
+  subTitle:         { fontSize: 10, color: '#888', marginBottom: 2, fontStyle: 'italic' },
   productInfo:      { flex: 1 },
   productTitle:     { fontSize: 13, fontWeight: '700', color: '#1a1a1a', marginBottom: 3 },
   productMeta:      { fontSize: 10, color: '#666', marginBottom: 2 },

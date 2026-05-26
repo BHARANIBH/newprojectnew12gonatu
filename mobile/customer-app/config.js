@@ -1,8 +1,5 @@
-// ⚠️ Replace with your PC's local IP address when testing on a physical device
-// Find it by running: ipconfig (Windows) or ifconfig (Mac/Linux)
-// Example: 192.168.1.5
+// 🧪 Local testing
 const LOCAL_IP = '192.168.1.21';
-
 export const API_BASE_URL    = `http://${LOCAL_IP}:5000/api`;
 export const SOCKET_URL      = `http://${LOCAL_IP}:5000`;
 export const GOOGLE_MAPS_KEY = 'AIzaSyBuU_wrOTRDakq6oBPSj18thl15_dDkMak';

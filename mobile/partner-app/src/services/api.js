@@ -25,4 +25,7 @@ export const partnerOrderAPI = {
   getOrders:    ()                     => api.get('/partner/orders'),
   updateStatus: (orderId, orderStatus) => api.put(`/partner/orders/${orderId}`, { orderStatus }),
   getStats:     ()                     => api.get('/partner/stats'),
+  /* Live cutting */
+  sendLiveUrl:  (orderId, liveUrl)     => api.post(`/orders/${orderId}/send-live-url`, { liveUrl }),
+  partnerBusy:  (orderId)              => api.post(`/orders/${orderId}/partner-busy`),
 };
